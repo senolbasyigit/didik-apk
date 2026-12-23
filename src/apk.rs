@@ -20,6 +20,12 @@ const MAX_DEX: usize = 500;
 /// Native libraries that are listed.
 const MAX_LIBRARIES: usize = 10_000;
 
+// Parts of the signing block.
+const V2: u32 = 0x7109_871a;
+const V3: u32 = 0xf053_68c0;
+const V31: u32 = 0x1b93_ad61;
+const V32: u32 = 0x70e1_c89f;
+
 const MANIFEST: &str = "AndroidManifest.xml";
 const RESOURCES: &str = "resources.arsc";
 
@@ -106,7 +112,8 @@ pub struct Library {
 pub struct JarSigner {
     /// Name of the file with the certificates.
     pub file: String,
-    /// Certificates of the signers. Offsets are inside that file.
+    /// Certificates of the signers. Offsets are inside that file. Empty when
+    /// it could not be read.
     pub certificates: Vec<Certificate>,
     /// Other signature versions that the signer says are present, such as
     /// `2, 3`. Removing those is then visible to Android 7 and later.
@@ -125,6 +132,8 @@ pub struct Signing {
     pub v3: Vec<Signer>,
     /// Version 3.1.
     pub v31: Vec<Signer>,
+    /// Version 3.2.
+    pub v32: Vec<Signer>,
     /// Version 4, from the separate `.idsig` file.
     pub v4: Option<Signer>,
     /// Identifiers and places of all parts of the signing block.
@@ -132,13 +141,15 @@ pub struct Signing {
 }
 
 impl Signing {
-    /// Names of the versions that are present.
+    /// Names of the versions that are present, readable or not.
     pub fn versions(&self) -> Vec<&'static str> {
+        let part = |id: u32| self.parts.iter().any(|p| p.0 == id);
         [
             (!self.v1.is_empty(), "v1"),
-            (!self.v2.is_empty(), "v2"),
-            (!self.v3.is_empty(), "v3"),
-            (!self.v31.is_empty(), "v3.1"),
+            (part(V2), "v2"),
+            (part(V3), "v3"),
+            (part(V31), "v3.1"),
+            (part(V32), "v3.2"),
             (self.v4.is_some(), "v4"),
         ]
         .into_iter()
@@ -149,7 +160,12 @@ impl Signing {
     /// Every signer certificate with its scheme and place, best scheme first.
     pub fn certificates(&self) -> Vec<(&'static str, &Certificate, Place)> {
         let mut out = Vec::new();
-        for (name, signers) in [("v3.1", &self.v31), ("v3", &self.v3), ("v2", &self.v2)] {
+        for (name, signers) in [
+            ("v3.2", &self.v32),
+            ("v3.1", &self.v31),
+            ("v3", &self.v3),
+            ("v2", &self.v2),
+        ] {
             for c in signers.iter().filter_map(|s| s.certificates.first()) {
                 out.push((name, c, Place::outer(c.at)));
             }
@@ -491,9 +507,9 @@ impl<'a> Apk<'a> {
             };
             let certificates = match sign::pkcs7(&data) {
                 Ok(certificates) => certificates,
-                Err(e2) => {
-                    warnings.push(format!("{}: {e2}", e.name));
-                    continue;
+                Err(error) => {
+                    warnings.push(format!("{}: {error}", e.name));
+                    Vec::new()
                 }
             };
             let claims = self
@@ -513,9 +529,10 @@ impl<'a> Apk<'a> {
             for (id, span) in block.parts {
                 out.signing.parts.push((id, span));
                 let (list, ranges) = match id {
-                    0x7109_871a => (&mut out.signing.v2, false),
-                    0xf053_68c0 => (&mut out.signing.v3, true),
-                    0x1b93_ad61 => (&mut out.signing.v31, true),
+                    V2 => (&mut out.signing.v2, false),
+                    V3 => (&mut out.signing.v3, true),
+                    V31 => (&mut out.signing.v31, true),
+                    V32 => (&mut out.signing.v32, true),
                     _ => continue,
                 };
                 if !list.is_empty() {

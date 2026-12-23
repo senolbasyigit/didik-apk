@@ -1,7 +1,7 @@
 //! Finding strings, methods, fields and types, and the code that uses them.
 
 use crate::dex::{Budget, ClassDef, Dex, Index, Value, encode_mutf8};
-use didik_core::{Span, text::safe};
+use didik_core::Span;
 use std::collections::HashMap;
 
 /// What to look for and how much to keep.
@@ -46,7 +46,8 @@ pub struct Hit {
     pub what: What,
     /// Index in its table.
     pub index: u32,
-    /// The string or the full name, safe to print.
+    /// The string as it is, or the full name of anything else, which is
+    /// already safe to print.
     pub text: String,
     /// The string data, or the entry in the table of names.
     pub at: Span,
@@ -114,7 +115,7 @@ pub fn strings(dex: &Dex<'_>, query: &Query<'_>) -> Found {
             break;
         }
         if contains(bytes, &needle, query.ignore_case) {
-            let (text, at) = (|| safe(&s.prefix(4096)), s.span());
+            let (text, at) = (|| s.prefix(4096), s.span());
             found.keep(query, What::String, index, at, text);
         }
     }
