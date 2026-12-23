@@ -390,7 +390,7 @@ impl Scope<'_, '_> {
             }
             v => v.plain_text()?,
         };
-        Some(cut(text))
+        Some(crate::cut(text, MAX_TEXT))
     }
 
     fn pool(&self, i: u32) -> String {
@@ -484,15 +484,6 @@ impl Scope<'_, '_> {
         }
         out
     }
-}
-
-fn cut(mut text: String) -> String {
-    if text.len() > MAX_TEXT {
-        let end = text.floor_char_boundary(MAX_TEXT);
-        text.truncate(end);
-        text.push_str("...");
-    }
-    text
 }
 
 /// `.Name` and `Name` are short for a class in the app's package.
