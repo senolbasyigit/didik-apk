@@ -355,7 +355,7 @@ fn escaped(text: &str) -> String {
     out
 }
 
-pub(super) fn reference(sign: char, id: u32, table: Option<&Table<'_>>) -> String {
+pub(crate) fn reference(sign: char, id: u32, table: Option<&Table<'_>>) -> String {
     if id == 0 {
         return "@null".to_owned();
     }

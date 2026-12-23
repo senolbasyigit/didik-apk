@@ -4,4 +4,6 @@
 #![warn(missing_docs)]
 
 pub mod dex;
+pub mod manifest;
+pub mod permissions;
 pub mod res;

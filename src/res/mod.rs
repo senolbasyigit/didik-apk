@@ -15,6 +15,7 @@ pub use config::Config;
 pub use pool::Pool;
 pub use table::{Content, Package, Resource, Table};
 pub use value::Value;
+pub(crate) use xml::reference;
 pub use xml::{ANDROID, Attribute, Element, Node, Xml};
 
 use didik_core::{Error, Reader, Result, Span};
