@@ -244,8 +244,9 @@ impl<'a> Xml<'a> {
     }
 
     /// The document as XML source. With `offsets`, a comment behind every start
-    /// tag says where its bytes are. Returns at most about `max` bytes and
-    /// whether something was left out for that reason.
+    /// tag says where its bytes are. Stops after about `max` bytes and returns
+    /// whether something was left out for that reason. End tags of elements
+    /// that are open at that point still follow, which can double the size.
     ///
     /// The text has been made safe for a terminal: control and invisible
     /// characters appear as escapes such as `\u{1b}`.
