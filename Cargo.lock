@@ -7,8 +7,16 @@ name = "didik-apk"
 version = "0.1.0"
 dependencies = [
  "didik-core",
+ "didik-zip",
 ]
 
 [[package]]
 name = "didik-core"
 version = "0.1.0"
+
+[[package]]
+name = "didik-zip"
+version = "0.1.0"
+dependencies = [
+ "didik-core",
+]

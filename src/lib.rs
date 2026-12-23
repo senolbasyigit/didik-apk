@@ -4,3 +4,4 @@
 #![warn(missing_docs)]
 
 pub mod dex;
+pub mod res;

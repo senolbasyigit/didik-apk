@@ -16,6 +16,7 @@ pub use code::{Catch, Code, Handler, Try};
 pub use debug::{DebugInfo, Local, Position};
 pub use insn::{Flow, Format, Index, Insn, Instructions, OPCODES, Op, Payload, Regs};
 pub use smali::{Holder, access_flags};
+pub(crate) use string::decode_loose;
 pub use string::{DexString, encode as encode_mutf8};
 pub use value::{Annotation, AnnotationItem, AnnotationsDirectory, Value};
 pub use walk::{Bodies, Body, Budget, MAX_PROBLEMS};

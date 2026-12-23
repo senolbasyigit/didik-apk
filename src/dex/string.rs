@@ -91,32 +91,54 @@ impl<'a> DexString<'a> {
     }
 
     fn lossy(&self, max: usize) -> String {
-        let mut bad = false;
-        let units = Decoder::new(self).map_while(|u| {
-            bad = u.is_err();
-            u.ok()
-        });
-        let mut out = String::new();
-        let mut cut = false;
-        for (n, c) in char::decode_utf16(units).enumerate() {
-            if n == max {
-                cut = true;
-                break;
-            }
-            out.push(c.unwrap_or(char::REPLACEMENT_CHARACTER));
-        }
-        if cut {
-            out.push_str("...");
-        } else if bad {
-            out.push(char::REPLACEMENT_CHARACTER);
-        }
-        out
+        lossy(Decoder::new(self), max)
     }
+}
+
+/// Decodes bytes that are either UTF-8 or MUTF-8. Resource files hold both.
+pub(crate) fn decode_loose(bytes: &[u8]) -> Cow<'_, str> {
+    match std::str::from_utf8(bytes) {
+        Ok(s) => Cow::Borrowed(s),
+        Err(_) => {
+            let decoder = Decoder {
+                rest: bytes,
+                offset: 0,
+                loose: true,
+                failed: false,
+            };
+            Cow::Owned(lossy(decoder, usize::MAX))
+        }
+    }
+}
+
+fn lossy(decoder: Decoder<'_>, max: usize) -> String {
+    let mut bad = false;
+    let units = decoder.map_while(|u| {
+        bad = u.is_err();
+        u.ok()
+    });
+    let mut out = String::new();
+    let mut cut = false;
+    for (n, c) in char::decode_utf16(units).enumerate() {
+        if n == max {
+            cut = true;
+            break;
+        }
+        out.push(c.unwrap_or(char::REPLACEMENT_CHARACTER));
+    }
+    if cut {
+        out.push_str("...");
+    } else if bad {
+        out.push(char::REPLACEMENT_CHARACTER);
+    }
+    out
 }
 
 struct Decoder<'a> {
     rest: &'a [u8],
     offset: u64,
+    /// Accept the end of the data in place of the terminating zero.
+    loose: bool,
     failed: bool,
 }
 
@@ -125,6 +147,7 @@ impl<'a> Decoder<'a> {
         Self {
             rest: s.rest,
             offset: s.data_offset,
+            loose: false,
             failed: false,
         }
     }
@@ -143,6 +166,7 @@ impl Iterator for Decoder<'_> {
         };
         let decoded = match self.rest.first() {
             Some(0) => return None,
+            None if self.loose => return None,
             Some(&b @ 1..=0x7f) => Some((u16::from(b), 1)),
             Some(&b @ 0xc0..=0xdf) => tail(1).map(|x| (u16::from(b & 0x1f) << 6 | x, 2)),
             Some(&b @ 0xe0..=0xef) => tail(1)
