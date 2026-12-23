@@ -542,3 +542,67 @@ fn damaged_signatures() {
         },
     );
 }
+
+/// An archive with one stored file.
+fn archive(name: &str, data: &[u8]) -> Vec<u8> {
+    let (crc, size) = (didik_core::hash::crc32(data), data.len() as u32);
+    let mut common = Vec::new();
+    put(&mut common, &[0, 0, crc, size, size, name.len() as u32]);
+    let mut out = b"PK\x03\x04\x14\0".to_vec();
+    out.extend_from_slice(&common);
+    out.extend_from_slice(name.as_bytes());
+    out.extend_from_slice(data);
+    let start = out.len() as u32;
+    out.extend_from_slice(b"PK\x01\x02\x14\0\x14\0");
+    out.extend_from_slice(&common);
+    out.extend_from_slice(&[0; 14]);
+    out.extend_from_slice(name.as_bytes());
+    let size = out.len() as u32 - start;
+    out.extend_from_slice(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+    put(&mut out, &[size, start]);
+    out.extend_from_slice(&[0; 2]);
+    out
+}
+
+#[test]
+fn repeated_long_names_do_not_multiply_in_the_output() {
+    const SCHEME: u32 = 0x0101_0027;
+    const HOST: u32 = 0x0101_0028;
+    let long = "x".repeat(120);
+    let hosts: Vec<String> = (0..16).map(|i| format!("{i}{long}")).collect();
+    let mut b = Builder::new(&[(NAME, "name"), (SCHEME, "scheme"), (HOST, "host")]);
+    b.open("manifest", &[(0, "package", Text("a.b"))]);
+    for _ in 0..5000 {
+        b.leaf("uses-permission", &[(NAME, "", Text(&long))]);
+    }
+    b.open("application", &[]);
+    b.open("activity", &[(NAME, "", Text(&long))]);
+    for _ in 0..1000 {
+        b.open("intent-filter", &[]);
+        b.leaf("action", &[(NAME, "", Text("android.intent.action.VIEW"))]);
+        let category = "android.intent.category.BROWSABLE";
+        b.leaf("category", &[(NAME, "", Text(category))]);
+        for h in &hosts {
+            b.leaf("data", &[(SCHEME, "", Text(h)), (HOST, "", Text(h))]);
+        }
+        b.close("intent-filter");
+    }
+    b.close("activity").close("application").close("manifest");
+    let data = archive("AndroidManifest.xml", &b.build());
+    let path = concat!(env!("CARGO_TARGET_TMPDIR"), "/repeated.apk");
+    std::fs::write(path, &data).unwrap();
+    for option in ["--all", "--json", "--manifest"] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_didik-apk"))
+            .args([path, option])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{option}");
+        assert!(
+            out.stdout.len() < 32 << 20,
+            "{option}: {}",
+            out.stdout.len()
+        );
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(option == "--manifest" || text.contains("only the first 20000 elements"));
+    }
+}

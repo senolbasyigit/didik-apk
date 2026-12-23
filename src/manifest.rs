@@ -44,7 +44,7 @@ mod id {
 
 /// Elements looked at before the rest is left out. Large apps have a few
 /// thousand.
-const MAX_ELEMENTS: usize = 100_000;
+const MAX_ELEMENTS: usize = 20_000;
 /// Bytes kept of a name or value.
 const MAX_TEXT: usize = 1024;
 /// Links listed for one intent filter.

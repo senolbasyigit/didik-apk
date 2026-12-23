@@ -10,6 +10,7 @@ use didik_apk::sign::{Signer, algorithm_name};
 use didik_core::hash::hex;
 use didik_core::text::{safe, table};
 use didik_core::{Json, Span};
+use std::collections::HashSet;
 use std::fmt::Write;
 
 /// Search results of one DEX file.
@@ -44,6 +45,34 @@ fn indented(text: &str) -> String {
     let lines = text.lines().map(|l| format!("  {l}\n"));
     lines.collect()
 }
+
+/// Rows in one table, and characters in a cell. Crafted files can repeat one
+/// long name many times, and aligning the columns multiplies that.
+const MAX_ROWS: usize = 5000;
+const MAX_CELL: usize = 200;
+
+fn rows_text(header: &[&str], rows: &[Vec<String>]) -> String {
+    let shown: Vec<Vec<String>> = rows
+        .iter()
+        .take(MAX_ROWS)
+        .map(|r| r.iter().map(|c| shortened(c)).collect())
+        .collect();
+    let mut out = table(header, &shown);
+    if rows.len() > MAX_ROWS {
+        let _ = writeln!(out, "and {} more, see --json", rows.len() - MAX_ROWS);
+    }
+    out
+}
+
+fn shortened(cell: &str) -> String {
+    match cell.char_indices().nth(MAX_CELL) {
+        Some((end, _)) => format!("{}...", &cell[..end]),
+        None => cell.to_owned(),
+    }
+}
+
+/// Links in the JSON output, over all filters.
+const MAX_LINKS: usize = 10_000;
 
 fn short(permission: &str) -> &str {
     let short = permission.strip_prefix("android.permission.");
@@ -123,17 +152,18 @@ fn app(out: &mut String, m: &Manifest) {
         ),
         None => row("Cleartext traffic", onoff(&m.cleartext), m.cleartext.at),
     }
-    out.push_str(&table(&["AndroidManifest.xml", "", "WHERE"], &rows));
+    out.push_str(&rows_text(&["AndroidManifest.xml", "", "WHERE"], &rows));
 }
 
 fn permissions(out: &mut String, m: &Manifest) {
     let _ = writeln!(out, "\nPermissions: {}", m.requested.len());
+    let own: HashSet<&str> = m.defined.iter().map(|d| d.name.as_str()).collect();
     let rows: Vec<_> = m
         .requested
         .iter()
         .map(|p| {
             let known = explain(&p.name);
-            let own = m.defined.iter().any(|d| d.name == p.name);
+            let own = own.contains(p.name.as_str());
             let mut meaning = match known {
                 Some(k) => k.meaning.to_owned(),
                 None if own => "Defined by this app".to_owned(),
@@ -154,7 +184,7 @@ fn permissions(out: &mut String, m: &Manifest) {
         })
         .collect();
     if !rows.is_empty() {
-        out.push_str(&indented(&table(
+        out.push_str(&indented(&rows_text(
             &["NAME", "GRANTED", "ALLOWS", "WHERE"],
             &rows,
         )));
@@ -212,7 +242,7 @@ fn components(out: &mut String, m: &Manifest, all: bool) {
         true => &["KIND", "NAME", "OPEN", "PERMISSION NEEDED", "WHY", "WHERE"],
         false => &["KIND", "NAME", "PERMISSION NEEDED", "WHY", "WHERE"],
     };
-    out.push_str(&indented(&table(header, &rows)));
+    out.push_str(&indented(&rows_text(header, &rows)));
 }
 
 fn browsable(m: &Manifest) -> impl Iterator<Item = (&Component, &Filter)> {
@@ -229,6 +259,10 @@ fn links(out: &mut String, m: &Manifest) {
     for (c, f) in browsable(m) {
         let (links, more) = f.links();
         omitted += more;
+        if rows.len() >= MAX_ROWS {
+            omitted += links.len();
+            continue;
+        }
         for link in links {
             let verify = if f.auto_verify { "autoVerify" } else { "-" };
             rows.push(vec![link, verify.to_owned(), c.name.clone(), at(f.at)]);
@@ -238,7 +272,7 @@ fn links(out: &mut String, m: &Manifest) {
         return;
     }
     let _ = writeln!(out, "\nLinks from a browser: {}", rows.len() + omitted);
-    out.push_str(&indented(&table(
+    out.push_str(&indented(&rows_text(
         &["LINK", "VERIFIED", "OPENS", "WHERE"],
         &rows,
     )));
@@ -288,7 +322,7 @@ fn network(out: &mut String, o: &Overview) {
         })
         .collect();
     let header = ["HOSTS", "CLEARTEXT", "TRUSTS", "PINS", "WHERE"];
-    out.push_str(&indented(&table(&header, &rows)));
+    out.push_str(&indented(&rows_text(&header, &rows)));
 }
 
 fn code(out: &mut String, o: &Overview) {
@@ -316,7 +350,7 @@ fn code(out: &mut String, o: &Overview) {
             "STRINGS",
             "DATA",
         ];
-        out.push_str(&indented(&table(&header, &rows)));
+        out.push_str(&indented(&rows_text(&header, &rows)));
     }
     if o.libraries.is_empty() {
         return;
@@ -343,7 +377,7 @@ fn code(out: &mut String, o: &Overview) {
                 vec![l.name.clone(), l.size.to_string(), how.to_owned(), data]
             })
             .collect();
-        out.push_str(&indented(&indented(&table(
+        out.push_str(&indented(&indented(&rows_text(
             &["NAME", "SIZE", "", "DATA"],
             &rows,
         ))));
@@ -403,9 +437,13 @@ fn manifest_json(m: &Manifest) -> Json {
             .with("protection_level", p.level)
             .with("at", spot(p.at))
     });
+    let mut links_left = MAX_LINKS;
     let components = m.components.iter().map(|c| {
         let filters = c.filters.iter().map(|f| {
-            let (links, more) = f.links();
+            let (mut links, mut more) = f.links();
+            more += links.len().saturating_sub(links_left);
+            links.truncate(links_left);
+            links_left -= links.len();
             Json::object()
                 .with("actions", f.actions.clone())
                 .with("categories", f.categories.clone())
