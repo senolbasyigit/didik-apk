@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.example.harbor"
+    android:versionCode="142"
+    android:versionName="1.4.2">
+
+    <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="30" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="org.example.harbor.permission.READ_TIDES" />
+
+    <permission android:name="org.example.harbor.permission.READ_TIDES" android:protectionLevel="normal" />
+    <permission android:name="org.example.harbor.permission.ADMIN" android:protectionLevel="signature|privileged" />
+
+    <application
+        android:label="@string/app_name"
+        android:debuggable="true"
+        android:networkSecurityConfig="@xml/network">
+
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".LinkActivity" android:screenOrientation="portrait">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="harbor.example.org" android:pathPrefix="/berth/" />
+                <data android:host="www.harbor.example.org" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="harbor" android:host="open" />
+            </intent-filter>
+        </activity>
+
+        <service android:name=".SyncService" />
+
+        <service
+            android:name="org.example.harbor.TideService"
+            android:exported="true"
+            android:permission="org.example.harbor.permission.READ_TIDES" />
+
+        <receiver android:name=".BootReceiver" android:exported="@bool/boot_exported">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name=".BerthProvider"
+            android:authorities="org.example.harbor.berths"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:writePermission="org.example.harbor.permission.ADMIN" />
+    </application>
+</manifest>

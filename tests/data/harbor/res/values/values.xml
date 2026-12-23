@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Harbor</string>
+    <bool name="boot_exported">true</bool>
+    <color name="water">#1b6ca8</color>
+    <dimen name="gap">12.5dp</dimen>
+    <integer name="berths">64</integer>
+    <item name="share" type="fraction">65%</item>
+    <string-array name="tides">
+        <item>High</item>
+        <item>Low</item>
+    </string-array>
+</resources>
