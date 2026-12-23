@@ -22,3 +22,8 @@ fn cut(mut text: String, max: usize) -> String {
     }
     text
 }
+
+/// The examples in the README compile.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

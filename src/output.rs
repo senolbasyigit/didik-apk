@@ -721,7 +721,11 @@ pub fn hits_text(all: &[CodeHits]) -> String {
         }
     }
     let hits: usize = all.iter().map(|(_, f)| f.hits.len()).sum();
-    let _ = writeln!(out, "{hits} matches");
+    let _ = writeln!(
+        out,
+        "{hits} {}",
+        if hits == 1 { "match" } else { "matches" }
+    );
     if more > 0 {
         let _ = writeln!(out, "{more} more matches not shown, see --limit");
     }
